@@ -92,13 +92,24 @@ var Thirteen = (function (_super) {
             var me = seats && seats[_this.seatNo];
             if (me && me.userId == _this.userId) {
                 _this.gold = me.gold;
-                _this.roomGoldNum.text = '积分 ' + me.gold;
+                _this.roomGoldNum.text = ((_this.lastRoomState && _this.lastRoomState.maxRounds) ? '本场 ' : '积分 ') + me.gold;
             }
         });
         _this.bindGame();
         var self0 = _this;
+        _this.socket.on('matchOver', function (sum) {
+            var st = self0.lastRoomState || {};
+            window['T13UI'].summary(sum, { final: true, isOwner: st.owner == self0.userId, me: self0.username });
+        });
         window['T13UI'].bind({
-            start: function () { self0.socket.emit('startGame', {}, function (r) { if (r && !r.ok) {
+            summary: function () { self0.socket.emit('matchSummary', {}, function (r) { if (r && r.ok) {
+                window['T13UI'].summary(r, { me: self0.username });
+            } }); },
+            restart: function () { window['T13UI'].closeSummary(); self0.socket.emit('startGame', {}, function (r) { if (r && !r.ok) {
+                window['T13UI'].toast(r.msg);
+            } }); },
+            leave: function () { self0.leave(); },
+            start: function () { window['T13UI'].closeSummary(); self0.socket.emit('startGame', {}, function (r) { if (r && !r.ok) {
                 window['T13UI'].toast(r.msg);
             } }); },
             join: function (code) { if (self0.inRoom) {
@@ -176,7 +187,7 @@ var Thirteen = (function (_super) {
                 var me = data.seats[self.seatNo];
                 if (me) {
                     self.gold = me.gold;
-                    self.roomGoldNum.text = '积分 ' + me.gold;
+                    self.roomGoldNum.text = (data.maxRounds ? '本场 ' : '积分 ') + me.gold;
                 }
                 self.socket.emit('clearDesk', { deskNo: self.deskNo, mySeatNo: self.seatNo });
                 self.isGaming = false;
@@ -2048,7 +2059,12 @@ var Thirteen = (function (_super) {
     Thirteen.prototype.enterRoom = function (e) {
         var self = this;
         if (e.currentTarget.role == 1) {
-            this.enterWith('createRoom', {});
+            window['T13UI'].choose('选择本场局数', [
+                { label: '5 局', value: 5 }, { label: '10 局', value: 10 }, { label: '20 局', value: 20 },
+                { label: '30 局', value: 30 }, { label: '不限局数', value: 0 }
+            ], function (n) { if (n !== null) {
+                self.enterWith('createRoom', { rounds: n });
+            } });
         }
         else {
             window['T13UI'].prompt('输入 6 位房号', '', '例如 123456', true, function (code) {
