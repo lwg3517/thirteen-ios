@@ -1,100 +1,57 @@
-<!DOCTYPE HTML>
-<html>
-
+<!DOCTYPE html>
+<html lang="zh-CN">
 <head>
-    <meta charset="utf-8">
-    <title>十三张</title>
-    <meta name="viewport" content="width=device-width,initial-scale=1, minimum-scale=1, maximum-scale=1, user-scalable=no" />
-    <meta name="apple-mobile-web-app-capable" content="yes" />
-    <meta name="full-screen" content="true" />
-    <meta name="screen-orientation" content="portrait" />
-    <meta name="x5-fullscreen" content="true" />
-    <meta name="360-fullscreen" content="true" />
-    <style>
-        html, body {
-            -ms-touch-action: none;
-            background: #1E262E;
-            padding: 0;
-            border: 0;
-            margin: 0;
-            height: 100%;
-        }
-    </style>
-    <script src="overlay.js"></script>
-    <script src="rules13.js"></script>
-    <script src="game.js"></script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#04140f">
+<title>闪点娱乐 · 十三水</title>
+<link rel="icon" href="logo.png">
+<link rel="apple-touch-icon" href="logo.png">
+<link rel="stylesheet" href="app.css">
 </head>
-
 <body>
-    <div style="margin: auto;width: 100%;height: 100%;" class="egret-player"
-         data-entry-class="Main"
-         data-orientation="portrait"
-         data-scale-mode="showAll"
-         data-frame-rate="30"
-         data-content-width="640"
-         data-content-height="1136"
-         data-show-paint-rect="false"
-         data-multi-fingered="2"
-         data-show-fps="false" data-show-log="false"
-         data-show-fps-style="x:0,y:0,size:12,textColor:0xffffff,bgAlpha:0.9">
-    </div>
-<script>
-    window.THIRTEEN_SERVER = window.THIRTEEN_SERVER || "";
-    var loadScript = function (list, callback) {
-        var loaded = 0;
-        var loadNext = function () {
-            loadSingleScript(list[loaded], function () {
-                loaded++;
-                if (loaded >= list.length) {
-                    callback();
-                }
-                else {
-                    loadNext();
-                }
-            })
-        };
-        loadNext();
-    };
+<div id="viewport">
+  <div id="stage">
+    <div id="boot"><img src="logo.png" alt=""><div>闪点娱乐 · 连接中</div></div>
 
-    var loadSingleScript = function (src, callback) {
-        var s = document.createElement('script');
-        s.async = false;
-        s.src = src;
-        s.addEventListener('load', function () {
-            s.parentNode.removeChild(s);
-            s.removeEventListener('load', arguments.callee, false);
-            callback();
-        }, false);
-        document.body.appendChild(s);
-    };
+    <section id="lobby" class="scr on">
+      <div class="top">
+        <div class="me glass"></div>
+        <span class="sp"></span>
+        <button class="btn" id="btnRules">📖 规则</button>
+        <button class="btn" id="btnSound">🔊 声音</button>
+      </div>
+      <div class="brand">
+        <img src="logo.png" alt="">
+        <h1>闪点娱乐</h1>
+        <p>十三水 · 四人对战 · 好友开房</p>
+      </div>
+      <div class="modes">
+        <button class="mode m1" id="btnQuick"><div class="ic">⚡</div><h3>快速开始</h3><p>随机匹配<br>凑不齐自动补电脑</p></button>
+        <button class="mode m2" id="btnCreate"><div class="ic">🏠</div><h3>开房间</h3><p>选局数开私人房<br>邀请好友一起打</p></button>
+        <button class="mode m3" id="btnJoin"><div class="ic">🔑</div><h3>加入房间</h3><p>输入好友的<br>6 位房号</p></button>
+      </div>
+    </section>
 
-    var xhr = new XMLHttpRequest();
-    xhr.open('GET', './manifest.json?v=' + Math.random(), true);
-    xhr.addEventListener("load", function () {
-        var manifest = JSON.parse(xhr.response);
-        var list = manifest.initial.concat(manifest.game);
-        loadScript(list, function () {
-            /**
-             * {
-             * "renderMode":, //Engine rendering mode, "canvas" or "webgl"
-             * "audioType": 0 //Use the audio type, 0: default, 2: web audio, 3: audio
-             * "antialias": //Whether the anti-aliasing is enabled in WebGL mode, true: on, false: off, defaults to false
-             * "calculateCanvasScaleFactor": //a function return canvas scale factor
-             * }
-             **/
-            egret.runEgret({ renderMode: "canvas", audioType: 0, calculateCanvasScaleFactor:function(context) {
-                var backingStore = context.backingStorePixelRatio ||
-                    context.webkitBackingStorePixelRatio ||
-                    context.mozBackingStorePixelRatio ||
-                    context.msBackingStorePixelRatio ||
-                    context.oBackingStorePixelRatio ||
-                    context.backingStorePixelRatio || 1;
-                return (window.devicePixelRatio || 1) / backingStore;
-            }});
-        });
-    });
-    xhr.send(null);
-</script>
+    <section id="room" class="scr">
+      <div class="bar"></div>
+      <div class="table"></div>
+      <div class="seats"></div>
+      <div class="center"></div>
+      <div id="chatbox" class="glass"></div>
+    </section>
+
+    <section id="arrange" class="scr"></section>
+    <section id="show" class="scr"></section>
+
+    <div id="mask"></div>
+    <div id="toast"></div>
+  </div>
+</div>
+<script>window.THIRTEEN_SERVER = window.THIRTEEN_SERVER || "";</script>
+<script src="socket.io.min.js"></script>
+<script src="rules13.js"></script>
+<script src="app.js"></script>
 </body>
-
 </html>

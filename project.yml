@@ -20,7 +20,7 @@ targets:
     settings:
       base:
         PRODUCT_NAME: Thirteen
-        PRODUCT_BUNDLE_IDENTIFIER: com.flashdot.thirteen
+        PRODUCT_BUNDLE_IDENTIFIER: com.flashdot.fun
         TARGETED_DEVICE_FAMILY: "1"
         GENERATE_INFOPLIST_FILE: NO
         INFOPLIST_FILE: App/Info.plist

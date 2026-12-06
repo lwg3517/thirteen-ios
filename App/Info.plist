@@ -5,7 +5,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>zh_CN</string>
 	<key>CFBundleDisplayName</key>
-	<string>十三张</string>
+	<string>闪点娱乐</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -60,7 +60,7 @@
 	<array>
 		<dict>
 			<key>CFBundleURLName</key>
-			<string>com.flashdot.thirteen</string>
+			<string>com.flashdot.fun</string>
 			<key>CFBundleURLSchemes</key>
 			<array>
 				<string>thirteen</string>
