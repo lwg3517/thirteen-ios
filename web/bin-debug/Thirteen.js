@@ -17,6 +17,7 @@ var Thirteen = (function (_super) {
     function Thirteen() {
         var _this = _super.call(this) || this;
         _this.loginDone = false;
+        _this.myWay = null;
         _this.infoBuilt = false;
         _this.socket = io.connect(window['THIRTEEN_SERVER'] || location.origin, { path: window['THIRTEEN_PATH'] || '/thirteen/socket.io', transports: ['websocket'] });
         _this.tool = new Tool();
@@ -69,6 +70,8 @@ var Thirteen = (function (_super) {
             _this.thirteen_Tap();
             if (_this.inRoom) {
                 _this.inRoom = false;
+                _this.isGaming = false;
+                window['T13Game'].close();
                 window['T13UI'].hideRoomBar();
                 if (_this.room.parent) {
                     _this.removeChild(_this.room);
@@ -91,6 +94,7 @@ var Thirteen = (function (_super) {
                 _this.roomGoldNum.text = '积分 ' + me.gold;
             }
         });
+        _this.bindGame();
         var self0 = _this;
         window['T13UI'].bind({
             start: function () { self0.socket.emit('startGame', {}, function (r) { if (r && !r.ok) {
@@ -105,6 +109,54 @@ var Thirteen = (function (_super) {
         });
         return _this;
     }
+    Thirteen.prototype.gameCtx = function () { return { me: this.seatNo, prev: this.prevNo, next: this.nextNo }; };
+    /* 新对局流程：摆牌 / 等待 / 开牌 都交给 HTML 浮层 window.T13Game */
+    Thirteen.prototype.bindGame = function () {
+        var self = this, G = window['T13Game'];
+        this.socket.on('start', function (data) {
+            self.isGaming = true;
+            self.cardsInfo = data.cardList;
+            self.ways = data.ways;
+            self.myWay = null;
+            self.tool.getSound('resource/assets/Sound/chupai.mp3', 1, 0);
+            G.arrange({
+                cards: data.cardList, ways: data.ways, seconds: data.seconds || 30, special: data.special,
+                onSubmit: function (duns, n, auto) {
+                    var way = null;
+                    if (duns) {
+                        var r = window['Rules13'].normalize(duns, data.cardList.map(function (c) { return c.val; }));
+                        way = r.way;
+                    }
+                    if (!way) {
+                        way = data.ways[n];
+                    }
+                    self.myWay = way;
+                    self.socket.emit('wNum', { n: n < 0 ? 0 : n, duns: duns, deskNo: self.deskNo, mySeatNo: self.seatNo });
+                    var ctx = self.gameCtx();
+                    ctx.seats = data.seats;
+                    if (ctx.seats[self.seatNo]) {
+                        ctx.seats[self.seatNo].thirteenStatus = 1;
+                    }
+                    G.waiting(ctx, way);
+                }
+            });
+        });
+        this.socket.on('seatReady', function (x) { G.seatReady(x.seatNo); });
+        this.socket.on('beginCompare', function (data) {
+            self.tool.getSound('resource/assets/Sound/beginC.mp3', 1, 0);
+            var ctx = self.gameCtx();
+            ctx.seats = data.seats;
+            G.showdown(ctx, data, function () {
+                var me = data.seats[self.seatNo];
+                if (me) {
+                    self.gold = me.gold;
+                    self.roomGoldNum.text = '积分 ' + me.gold;
+                }
+                self.socket.emit('clearDesk', { deskNo: self.deskNo, mySeatNo: self.seatNo });
+                self.isGaming = false;
+            });
+        });
+    };
     Thirteen.prototype.createView = function () {
         var _this = this;
         //背景
@@ -485,7 +537,7 @@ var Thirteen = (function (_super) {
         //             }
         //     })
         /*玩家都准备了，接收发牌*/
-        this.socket.on('start', function (data) {
+        this.socket.on('start_legacy', function (data) {
             console.log('fjdlasfjslfjdsl');
             _this.isGaming = true;
             var self = _this;
@@ -797,7 +849,7 @@ var Thirteen = (function (_super) {
             /*出牌界面*/
         });
         /*开始比牌*/
-        this.socket.on('beginCompare', function (data) {
+        this.socket.on('beginCompare_legacy', function (data) {
             console.log('测试1');
             if (_this.hasPrevMask) {
                 console.log('o1o');
@@ -2024,6 +2076,7 @@ var Thirteen = (function (_super) {
             this.socket.emit('leaveRoom', { deskNo: this.deskNo, mySeatNo: this.seatNo });
             this.inRoom = false;
             window['T13UI'].hideRoomBar();
+            window['T13Game'].close();
             if (this.playerMine && this.playerMine.parent) {
                 this.room.removeChild(this.playerMine);
             }
