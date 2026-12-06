@@ -59,10 +59,50 @@ var Thirteen = (function (_super) {
         _this.wNum = 0; //选择的第几个出牌方式;
         _this.hasFC = true;
         _this.showChat = false; //聊天切换；
+        _this.inRoom = false;
+        _this.lastRoomState = null;
         _this.createView();
         _this.thirteen_Tap();
         // 断线重连后重新登录
-        _this.socket.on('reconnect', function () { _this.loginDone = false; _this.thirteen_Tap(); });
+        _this.socket.on('reconnect', function () {
+            _this.loginDone = false;
+            _this.thirteen_Tap();
+            if (_this.inRoom) {
+                _this.inRoom = false;
+                window['T13UI'].hideRoomBar();
+                if (_this.room.parent) {
+                    _this.removeChild(_this.room);
+                }
+                _this.addChild(_this.roomChoose);
+                window['T13UI'].toast('网络断开过，已回到大厅');
+            }
+        });
+        _this.socket.on('roomState', function (st) {
+            st.isOwner = st.owner == _this.userId;
+            _this.lastRoomState = st;
+            if (_this.inRoom) {
+                window['T13UI'].roomBar(st);
+            }
+        });
+        _this.socket.on('t_begin', function (seats) {
+            var me = seats && seats[_this.seatNo];
+            if (me && me.userId == _this.userId) {
+                _this.gold = me.gold;
+                _this.roomGoldNum.text = '积分 ' + me.gold;
+            }
+        });
+        var self0 = _this;
+        window['T13UI'].bind({
+            start: function () { self0.socket.emit('startGame', {}, function (r) { if (r && !r.ok) {
+                window['T13UI'].toast(r.msg);
+            } }); },
+            join: function (code) { if (self0.inRoom) {
+                window['T13UI'].toast('先退出当前房间');
+            }
+            else {
+                self0.joinByCode(code);
+            } }
+        });
         return _this;
     }
     Thirteen.prototype.createView = function () {
@@ -81,7 +121,7 @@ var Thirteen = (function (_super) {
         returnBtn.x = 60;
         returnBtn.y = 20;
         returnBtn.rotation = 90;
-        var exmlReturnBtn = "<e:Skin class=\"skins.ButtonSkin\"  states=\"up,down\" width=\"40\" height=\"40\" xmlns:e=\"http://ns.egret.com/eui\"> \n            <e:Image source=\"button_json.return\" includeIn=\"up\" width=\"100%\" height=\"100%\"/> \n            <e:Image source=\"button_json.return\" includeIn=\"down\" x=\"2\" y=\"2\" scaleX=\"0.9\" scaleY= \"0.9\" alpha=\"0.5\"/>  \n        </e:Skin>";
+        var exmlReturnBtn = "<e:Skin class=\"skins.ButtonSkin\"  states=\"up,down\" width=\"40\" height=\"40\" xmlns:e=\"http://ns.egret.com/eui\"> \n            <e:Image source=\"button_json.set\" includeIn=\"up\" width=\"100%\" height=\"100%\"/> \n            <e:Image source=\"button_json.set\" includeIn=\"down\" x=\"2\" y=\"2\" scaleX=\"0.9\" scaleY= \"0.9\" alpha=\"0.5\"/>  \n        </e:Skin>";
         returnBtn.skinName = exmlReturnBtn;
         returnBtn.addEventListener(egret.TouchEvent.TOUCH_TAP, this.returnMain, this);
         /*顶部*/
@@ -97,7 +137,7 @@ var Thirteen = (function (_super) {
         this.head.addChild(returnBtn);
         this.roomChoose.addChild(this.head);
         /*房间类别*/
-        for (var i = 0; i < 4; i++) {
+        for (var i = 0; i < 2; i++) {
             var chooseBg = new egret.Sprite();
             var btn = new eui.Button();
             btn['role'] = i + 1;
@@ -110,7 +150,7 @@ var Thirteen = (function (_super) {
             btnShape.graphics.drawRoundRect(0, 0, 150, 50, 30, 30);
             btn.addChild(btnShape);
             var btnLabel = new egret.TextField();
-            btnLabel.text = "进入";
+            btnLabel.text = i == 0 ? "开房间" : "加入";
             btnLabel.width = 150;
             btnLabel.height = 50;
             btnLabel.textAlign = "center";
@@ -121,26 +161,10 @@ var Thirteen = (function (_super) {
             var label2 = new eui.Label(); //
             var label3 = new eui.Label(); //最少携带
             var label4 = new eui.Label(); //            
-            label1.text = "房间金额 : ";
-            label3.text = "最少携带 : ";
-            switch (i) {
-                case 0:
-                    label2.text = "20/墩";
-                    label4.text = "100金币";
-                    break;
-                case 1:
-                    label2.text = "100/墩";
-                    label4.text = "500金币";
-                    break;
-                case 2:
-                    label2.text = "400/墩";
-                    label4.text = "4,000金币";
-                    break;
-                case 3:
-                    label2.text = "2,000/墩";
-                    label4.text = "2万金币";
-                    break;
-            }
+            label1.text = i == 0 ? "私人房间" : "加入好友房间";
+            label3.text = i == 0 ? "开房后把房号发给好友" : "输入好友给的 6 位房号";
+            label2.text = "";
+            label4.text = "";
             label1.textColor = 0x000000;
             label3.textColor = 0x000000;
             label2.textColor = 0xc7422e;
@@ -160,7 +184,7 @@ var Thirteen = (function (_super) {
             chooseBg.graphics.beginFill(0xDCDCDF);
             chooseBg.graphics.drawRoundRect(0, 0, 250, 160, 30, 30);
             chooseBg.x = 420;
-            chooseBg.y = 270 * i + 20;
+            chooseBg.y = 300 * i + 200;
             chooseBg.rotation = 90;
             chooseBg.addChild(btn);
             chooseBg.addChild(label1);
@@ -331,7 +355,7 @@ var Thirteen = (function (_super) {
                     _this.nextNo = 'p1';
                     break;
             }
-            _this.roomInfo.text = '房间ID: ' + roomInfo.deskNo + '     ' + roomInfo.rate + '/墩';
+            _this.roomInfo.text = '房号: ' + roomInfo.deskNo + '     ' + roomInfo.rate + '分/墩';
             self.playerMine = _this.tool.createThirteenPlayer(roomInfo.seats[roomInfo.mySeatNo].useravatar, roomInfo.seats[roomInfo.mySeatNo].username, roomInfo.seats[roomInfo.mySeatNo].gold, 0);
             _this.room.addChild(self.playerMine);
         });
@@ -1646,7 +1670,7 @@ var Thirteen = (function (_super) {
             });
         });
         /*金币不够*/
-        this.socket.on('shotOff', function () {
+        this.socket.on('shotOff_disabled', function () {
             console.log('该你离开了');
             _this.leave();
         });
@@ -1940,44 +1964,54 @@ var Thirteen = (function (_super) {
     };
     /*快速开始*/
     Thirteen.prototype.start = function () {
-        if (parseInt(this.gold) < 100) {
+        this.enterWith('quickMatch', {});
+    };
+    /*大厅卡片: role 1 开房, 2 加入*/
+    Thirteen.prototype.enterRoom = function (e) {
+        var self = this;
+        if (e.currentTarget.role == 1) {
+            this.enterWith('createRoom', {});
+        }
+        else {
+            window['T13UI'].prompt('输入 6 位房号', '', '例如 123456', true, function (code) {
+                if (code) {
+                    self.joinByCode(code);
+                }
+            });
+        }
+    };
+    Thirteen.prototype.joinByCode = function (code) {
+        this.enterWith('joinRoom', { code: code });
+    };
+    Thirteen.prototype.enterWith = function (ev, data) {
+        var self = this;
+        if (!this.loginDone) {
+            window['T13UI'].toast('正在连接服务器…');
             return;
         }
-        this.removeChild(this.roomChoose);
-        this.addChild(this.room);
-        console.log(this.gold);
-        this.socket.emit('enterRoom', { userId: this.userId, sex: this.sex, username: this.username, useravatar: this.userAvatar, gold: this.gold, roomType: 1 });
-    };
-    /*进入房间*/
-    Thirteen.prototype.enterRoom = function (e) {
-        switch (e.currentTarget.role) {
-            case 1:
-                if (parseInt(this.gold) < 100) {
-                    return;
+        this.socket.emit(ev, data, function (r) {
+            if (!r || !r.ok) {
+                window['T13UI'].toast((r && r.msg) || '操作失败');
+                return;
+            }
+            if (r.waiting) {
+                window['T13UI'].toast('这局正在打，下局自动入座');
+            }
+            if (!self.inRoom) {
+                self.inRoom = true;
+                if (self.roomChoose.parent) {
+                    self.removeChild(self.roomChoose);
                 }
-                this.socket.emit('enterRoom', { userId: this.userId, sex: this.sex, username: this.username, useravatar: this.userAvatar, gold: this.gold, roomType: 1 });
-                break;
-            case 2:
-                if (parseInt(this.gold) < 500) {
-                    return;
-                }
-                this.socket.emit('enterRoom', { userId: this.userId, sex: this.sex, username: this.username, useravatar: this.userAvatar, gold: this.gold, roomType: 2 });
-                break;
-            case 3:
-                if (parseInt(this.gold) < 4000) {
-                    return;
-                }
-                this.socket.emit('enterRoom', { userId: this.userId, sex: this.sex, username: this.username, useravatar: this.userAvatar, gold: this.gold, roomType: 3 });
-                break;
-            case 4:
-                if (parseInt(this.gold) < 20000) {
-                    return;
-                }
-                this.socket.emit('enterRoom', { userId: this.userId, sex: this.sex, username: this.username, useravatar: this.userAvatar, gold: this.gold, roomType: 4 });
-                break;
-        }
-        this.removeChild(this.roomChoose);
-        this.addChild(this.room);
+                self.addChild(self.room);
+            }
+            var st = self.lastRoomState;
+            if (st && st.code == r.code && !r.waiting) {
+                window['T13UI'].roomBar(st);
+            }
+            if (r.waiting) {
+                window['T13UI'].roomBar({ code: r.code, isPrivate: true, status: 4, queue: 1 });
+            }
+        });
     };
     /*离开房间*/
     Thirteen.prototype.leave = function () {
@@ -1988,7 +2022,11 @@ var Thirteen = (function (_super) {
         else {
             console.log('离');
             this.socket.emit('leaveRoom', { deskNo: this.deskNo, mySeatNo: this.seatNo });
-            this.room.removeChild(this.playerMine);
+            this.inRoom = false;
+            window['T13UI'].hideRoomBar();
+            if (this.playerMine && this.playerMine.parent) {
+                this.room.removeChild(this.playerMine);
+            }
             this.removeChild(this.room);
             this.addChild(this.roomChoose);
         }
@@ -2075,13 +2113,18 @@ var Thirteen = (function (_super) {
             self.userAvatar = u.useravatar;
             self.username = u.username;
             self.gold = u.gold;
-            self.roomGoldNum.text = u.gold.toString();
+            self.roomGoldNum.text = '积分 ' + u.gold;
             self.buildMyInfo();
+            var pending = window['T13UI'].pendingRoom();
+            if (pending && !self.inRoom) {
+                self.joinByCode(pending);
+            }
         });
     };
     Thirteen.prototype.buildMyInfo = function () {
         if (this.infoBuilt) {
             this.myname.text = this.username;
+            this.myGoldNum.text = this.gold;
             return;
         }
         this.infoBuilt = true;
@@ -2136,6 +2179,7 @@ var Thirteen = (function (_super) {
         goldImg.width = 30;
         goldImg.height = 30;
         var goldNum = new egret.TextField();
+        this.myGoldNum = goldNum;
         goldNum.x = -50;
         goldNum.y = 5;
         goldNum.text = this.gold;
@@ -2147,7 +2191,21 @@ var Thirteen = (function (_super) {
     };
     /*返回按钮点击*/
     Thirteen.prototype.returnMain = function () {
-        this.thirteen_Tap();
+        var self = this;
+        window['T13UI'].prompt('修改昵称（最多 8 个字）', this.username, '', false, function (name) {
+            if (!name) {
+                return;
+            }
+            self.socket.emit('setName', name, function (r) {
+                if (!r || !r.ok) {
+                    window['T13UI'].toast((r && r.msg) || '修改失败');
+                    return;
+                }
+                self.username = r.user.username;
+                self.myname.text = self.username;
+                window['T13UI'].toast('昵称已改为 ' + self.username);
+            });
+        });
     };
     /*发送返回指令到首页*/
     Thirteen.prototype.order = function (code, newName, newSex) {

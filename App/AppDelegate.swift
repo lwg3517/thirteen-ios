@@ -2,53 +2,86 @@ import UIKit
 import WebKit
 import UniformTypeIdentifiers
 
+// MARK: - App 生命周期（UIScene，iOS 27 起无 Scene 的 App 会被系统拒绝启动）
+
 @main
 final class AppDelegate: UIResponder, UIApplicationDelegate {
-    var window: UIWindow?
-
     func application(_ application: UIApplication,
                      didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
-        let w = UIWindow(frame: UIScreen.main.bounds)
-        w.rootViewController = GameViewController()
-        w.makeKeyAndVisible()
-        window = w
-        return true
+        true
+    }
+
+    func application(_ application: UIApplication,
+                     configurationForConnecting connectingSceneSession: UISceneSession,
+                     options: UIScene.ConnectionOptions) -> UISceneConfiguration {
+        let cfg = UISceneConfiguration(name: "Default", sessionRole: connectingSceneSession.role)
+        cfg.delegateClass = SceneDelegate.self
+        return cfg
     }
 }
 
-/// 把 App bundle 里的 web/ 目录以 app://game/ 的形式提供给 WKWebView。
-/// 用自定义 scheme 而不是 file://，因为 Egret 用 XHR 加载 manifest/资源，file:// 下会被拦。
+final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
+    var window: UIWindow?
+    private var game: GameViewController?
+
+    func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options: UIScene.ConnectionOptions) {
+        guard let ws = scene as? UIWindowScene else { return }
+        let vc = GameViewController()
+        game = vc
+        let w = UIWindow(windowScene: ws)
+        w.rootViewController = vc
+        w.makeKeyAndVisible()
+        window = w
+        // 冷启动时通过邀请链接打开
+        if let url = options.urlContexts.first?.url { vc.handleInvite(url) }
+    }
+
+    // 热启动时通过邀请链接打开
+    func scene(_ scene: UIScene, openURLContexts URLContexts: Set<UIOpenURLContext>) {
+        if let url = URLContexts.first?.url { game?.handleInvite(url) }
+    }
+}
+
+// MARK: - 把 bundle 里的 web/ 以 app://game/ 提供给 WKWebView
+
 final class BundleSchemeHandler: NSObject, WKURLSchemeHandler {
-    private let root: URL = Bundle.main.resourceURL!.appendingPathComponent("web")
+    private let root: URL? = Bundle.main.resourceURL?.appendingPathComponent("web", isDirectory: true)
 
     func webView(_ webView: WKWebView, start task: WKURLSchemeTask) {
         guard let url = task.request.url else { return }
+        guard let root = root else { return fail(task, url, 500) }
         var rel = url.path
         if rel.isEmpty || rel == "/" { rel = "/index.html" }
         let file = root.appendingPathComponent(String(rel.dropFirst())).standardizedFileURL
         guard file.path.hasPrefix(root.standardizedFileURL.path),
-              let data = try? Data(contentsOf: file) else {
-            let resp = HTTPURLResponse(url: url, statusCode: 404, httpVersion: "HTTP/1.1", headerFields: nil)!
-            task.didReceive(resp)
-            task.didFinish()
-            return
-        }
+              let data = try? Data(contentsOf: file) else { return fail(task, url, 404) }
         let mime = UTType(filenameExtension: file.pathExtension)?.preferredMIMEType ?? "application/octet-stream"
         let resp = HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1",
                                    headerFields: ["Content-Type": mime,
                                                   "Content-Length": "\(data.count)",
-                                                  "Access-Control-Allow-Origin": "*"])!
-        task.didReceive(resp)
+                                                  "Access-Control-Allow-Origin": "*"])
+        if let resp = resp { task.didReceive(resp) }
         task.didReceive(data)
+        task.didFinish()
+    }
+
+    private func fail(_ task: WKURLSchemeTask, _ url: URL, _ code: Int) {
+        if let resp = HTTPURLResponse(url: url, statusCode: code, httpVersion: "HTTP/1.1", headerFields: nil) {
+            task.didReceive(resp)
+        }
         task.didFinish()
     }
 
     func webView(_ webView: WKWebView, stop task: WKURLSchemeTask) {}
 }
 
-final class GameViewController: UIViewController, WKNavigationDelegate {
+// MARK: - 游戏页
+
+final class GameViewController: UIViewController, WKNavigationDelegate, WKScriptMessageHandler {
     private var webView: WKWebView!
     private let uidKey = "thirteen_uid"
+    private var pendingRoom: String?
+    private var pageReady = false
 
     override var prefersStatusBarHidden: Bool { true }
     override var prefersHomeIndicatorAutoHidden: Bool { true }
@@ -63,11 +96,10 @@ final class GameViewController: UIViewController, WKNavigationDelegate {
         cfg.allowsInlineMediaPlayback = true
         cfg.mediaTypesRequiringUserActionForPlayback = []
 
-        // 游客ID 存在原生 UserDefaults，防止自定义 scheme 下 localStorage 被系统清掉导致"新号"
         let server = (Bundle.main.object(forInfoDictionaryKey: "ThirteenServer") as? String) ?? "https://lqa888.cc.cd"
         if UserDefaults.standard.string(forKey: uidKey) == nil {
-            UserDefaults.standard.set("ios_" + UUID().uuidString.replacingOccurrences(of: "-", with: "").prefix(16).lowercased(),
-                                      forKey: uidKey)
+            let raw = UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased()
+            UserDefaults.standard.set("ios_" + raw.prefix(16), forKey: uidKey)
         }
         let uid = UserDefaults.standard.string(forKey: uidKey) ?? ""
         let boot = """
@@ -75,7 +107,9 @@ final class GameViewController: UIViewController, WKNavigationDelegate {
         window.THIRTEEN_PATH = '/thirteen/socket.io';
         try { localStorage.setItem('thirteen_uid', \(jsString(uid))); } catch (e) {}
         """
-        cfg.userContentController.addUserScript(WKUserScript(source: boot, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        let ucc = cfg.userContentController
+        ucc.addUserScript(WKUserScript(source: boot, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        ucc.add(WeakHandler(self), name: "share")
 
         webView = WKWebView(frame: view.bounds, configuration: cfg)
         webView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
@@ -88,17 +122,60 @@ final class GameViewController: UIViewController, WKNavigationDelegate {
         if #available(iOS 16.4, *) { webView.isInspectable = true }
         view.addSubview(webView)
 
-        webView.load(URLRequest(url: URL(string: "app://game/index.html")!))
+        if let url = URL(string: "app://game/index.html") {
+            webView.load(URLRequest(url: url))
+        }
+    }
+
+    /// thirteen://room/123456  或  https://lqa888.cc.cd/thirteen/#room=123456
+    func handleInvite(_ url: URL) {
+        let s = url.absoluteString
+        guard let r = s.range(of: #"\d{6}"#, options: .regularExpression) else { return }
+        let code = String(s[r])
+        if pageReady {
+            webView.evaluateJavaScript("window.T13Join && window.T13Join('\(code)')")
+        } else {
+            pendingRoom = code
+        }
+    }
+
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        pageReady = true
+        if let code = pendingRoom {
+            pendingRoom = nil
+            webView.evaluateJavaScript("window.T13PendingRoom = '\(code)'; window.T13Join && window.T13Join('\(code)')")
+        }
+    }
+
+    // 网页里点"邀请好友" → 系统分享面板（微信/QQ/短信等）
+    func userContentController(_ ucc: WKUserContentController, didReceive message: WKScriptMessage) {
+        guard message.name == "share", let text = message.body as? String else { return }
+        let av = UIActivityViewController(activityItems: [text], applicationActivities: nil)
+        if let pop = av.popoverPresentationController {
+            pop.sourceView = view
+            pop.sourceRect = CGRect(x: view.bounds.midX, y: view.bounds.midY, width: 1, height: 1)
+        }
+        present(av, animated: true)
     }
 
     private func jsString(_ s: String) -> String {
-        let data = try! JSONSerialization.data(withJSONObject: [s])
-        let arr = String(data: data, encoding: .utf8)!
+        guard let data = try? JSONSerialization.data(withJSONObject: [s]),
+              let arr = String(data: data, encoding: .utf8) else { return "\"\"" }
         return String(arr.dropFirst().dropLast())
     }
 
     // WebContent 进程被系统回收（切后台久了）时自动重载，避免白屏
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        pageReady = false
         webView.reload()
+    }
+}
+
+/// WKUserContentController 会强引用 handler，用弱引用包一层避免循环引用
+private final class WeakHandler: NSObject, WKScriptMessageHandler {
+    weak var target: WKScriptMessageHandler?
+    init(_ t: WKScriptMessageHandler) { target = t }
+    func userContentController(_ ucc: WKUserContentController, didReceive message: WKScriptMessage) {
+        target?.userContentController(ucc, didReceive: message)
     }
 }
