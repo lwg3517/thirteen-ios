@@ -1,0 +1,28 @@
+name: Thirteen
+options:
+  bundleIdPrefix: com.flashdot
+  deploymentTarget:
+    iOS: "15.0"
+settings:
+  base:
+    MARKETING_VERSION: "1.0.0"
+    CURRENT_PROJECT_VERSION: "1"
+    SWIFT_VERSION: "5.0"
+targets:
+  Thirteen:
+    type: application
+    platform: iOS
+    sources:
+      - path: App
+      - path: web
+        type: folder
+        buildPhase: resources
+    settings:
+      base:
+        PRODUCT_NAME: Thirteen
+        PRODUCT_BUNDLE_IDENTIFIER: com.flashdot.thirteen
+        TARGETED_DEVICE_FAMILY: "1"
+        GENERATE_INFOPLIST_FILE: NO
+        INFOPLIST_FILE: App/Info.plist
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        CODE_SIGNING_ALLOWED: NO
