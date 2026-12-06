@@ -57,8 +57,8 @@
         bar.appendChild(inv);
       }
       if (s.status === 1) {
-        bar.appendChild(el('span', '', '玩家 ' + s.humans + '/3' + (s.queue ? ' 排队' + s.queue : '')));
-        if (s.isPrivate && s.isOwner && s.humans < 3) {
+        bar.appendChild(el('span', '', '玩家 ' + s.humans + '/4' + (s.queue ? ' 排队' + s.queue : '')));
+        if (s.isPrivate && s.isOwner && s.humans < 4) {
           var go = el('button', 'btn g', '开始(空位补电脑)');
           go.onclick = function () { cbs.start && cbs.start(); };
           bar.appendChild(go);

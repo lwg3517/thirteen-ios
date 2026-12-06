@@ -18,6 +18,7 @@ var Thirteen = (function (_super) {
         var _this = _super.call(this) || this;
         _this.loginDone = false;
         _this.myWay = null;
+        _this.others = [];
         _this.infoBuilt = false;
         _this.socket = io.connect(window['THIRTEEN_SERVER'] || location.origin, { path: window['THIRTEEN_PATH'] || '/thirteen/socket.io', transports: ['websocket'] });
         _this.tool = new Tool();
@@ -142,6 +143,31 @@ var Thirteen = (function (_super) {
             });
         });
         this.socket.on('seatReady', function (x) { G.seatReady(x.seatNo); });
+        // 其他 3 家头像：下家(右) / 对家(上) / 上家(左)
+        this.socket.on('t_begin', function (data) {
+            self.others.forEach(function (o) { if (o.parent) {
+                o.parent.removeChild(o);
+            } });
+            self.others = [];
+            if (!self.seatNo) {
+                return;
+            }
+            var SE = ['p1', 'p2', 'p3', 'p4'], i = SE.indexOf(self.seatNo);
+            self.nextNo = SE[(i + 1) % 4];
+            self.prevNo = SE[(i + 3) % 4];
+            var POS = [[400, 936], [640, 500], [640, 100]];
+            for (var k = 1; k < 4; k++) {
+                var s = data[SE[(i + k) % 4]];
+                if (!s) {
+                    continue;
+                }
+                var u = self.tool.createThirteenPlayer(s.useravatar, s.username, s.gold, 1);
+                u.x = POS[k - 1][0];
+                u.y = POS[k - 1][1];
+                self.room.addChild(u);
+                self.others.push(u);
+            }
+        });
         this.socket.on('beginCompare', function (data) {
             self.tool.getSound('resource/assets/Sound/beginC.mp3', 1, 0);
             var ctx = self.gameCtx();
@@ -411,7 +437,7 @@ var Thirteen = (function (_super) {
             self.playerMine = _this.tool.createThirteenPlayer(roomInfo.seats[roomInfo.mySeatNo].useravatar, roomInfo.seats[roomInfo.mySeatNo].username, roomInfo.seats[roomInfo.mySeatNo].gold, 0);
             _this.room.addChild(self.playerMine);
         });
-        this.socket.on('t_begin', function (data) {
+        this.socket.on('t_begin_legacy', function (data) {
             var self = _this;
             console.log(data);
             if (self.hasPrevImg) {
