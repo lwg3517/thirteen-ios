@@ -60,7 +60,7 @@ function compare(a, b) {
 
 /* ---------- 计分规则（改玩法只动这里） ---------- */
 const SCORE = {
-  headTrips: 10,          // 头墩三条（冲三）
+  headTrips: 3,           // 头墩三条（冲三）
   midFull: 2, midQuads: 8, midSF: 10,   // 中墩 葫芦/铁支/同花顺
   tailQuads: 4, tailSF: 5,              // 尾墩 铁支/同花顺
   shotMul: 2,             // 打枪：三墩全胜，和这家的三墩得分 ×2
