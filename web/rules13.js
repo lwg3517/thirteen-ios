@@ -33,11 +33,11 @@ function evaluate(cards) {
   const flush = cards.every(v => suitOf(v) === suitOf(cards[0]));
   let straightHigh = 0;
   if (groups.length === 5) {
-    if (ranksDesc[0] - ranksDesc[4] === 4) straightHigh = ranksDesc[0];
-    else if (ranksDesc[0] === 14 && ranksDesc[1] === 5) straightHigh = 5;   // A2345
+    if (ranksDesc[0] - ranksDesc[4] === 4) straightHigh = ranksDesc[0] === 14 ? 15 : ranksDesc[0];   // 10JQKA 最大
+    else if (ranksDesc[0] === 14 && ranksDesc[1] === 5) straightHigh = 14;   // A2345 第二大
   }
   let straightCards = ordered;
-  if (straightHigh === 5) straightCards = ordered.slice(1).concat(ordered[0]);  // A 放最后
+  if (straightHigh === 14) straightCards = ordered.slice(1).concat(ordered[0]);  // A 放最后
 
   if (straightHigh && flush) return { cat: 8, key: [straightHigh], cards: straightCards };
   if (counts[0] === 4) return { cat: 7, key: ranksDesc, cards: ordered };
@@ -58,12 +58,22 @@ function compare(a, b) {
   return 0;
 }
 
+/* ---------- 计分规则（改玩法只动这里） ---------- */
+const SCORE = {
+  headTrips: 10,          // 头墩三条（冲三）
+  midFull: 2, midQuads: 8, midSF: 10,   // 中墩 葫芦/铁支/同花顺
+  tailQuads: 4, tailSF: 5,              // 尾墩 铁支/同花顺
+  shot: 6,                // 打枪：三墩全胜，另外向对方收 6 分
+  homerunMul: 4,          // 全垒打：打枪所有对手，和每家的得分 ×4
+  dragon: 52,             // 十三水（一条龙 / 至尊清龙）
+  special: 6,             // 其他特殊牌型
+};
 /* ---------- 加分（墩分） ---------- */
 // dun: 0 头墩, 1 中墩, 2 尾墩
 function dunBonus(dun, e) {
-  if (dun === 0) return e.cat === 3 ? 3 : 1;                    // 冲三
-  if (dun === 1) return e.cat === 8 ? 10 : e.cat === 7 ? 8 : e.cat === 6 ? 2 : 1;  // 中墩同花顺/铁支/葫芦
-  return e.cat === 8 ? 5 : e.cat === 7 ? 4 : 1;                  // 尾墩同花顺/铁支
+  if (dun === 0) return e.cat === 3 ? SCORE.headTrips : 1;
+  if (dun === 1) return e.cat === 8 ? SCORE.midSF : e.cat === 7 ? SCORE.midQuads : e.cat === 6 ? SCORE.midFull : 1;
+  return e.cat === 8 ? SCORE.tailSF : e.cat === 7 ? SCORE.tailQuads : 1;
 }
 
 /* ---------- 特殊牌型 ---------- */
@@ -91,18 +101,18 @@ function special(cards) {
   const uniq = new Set(ranks);
   if (uniq.size === 13) {
     const flush = cards.every(v => suitOf(v) === suitOf(cards[0]));
-    return flush ? { name: '至尊清龙', pts: 52 } : { name: '一条龙', pts: 13 };
+    return flush ? { name: '至尊清龙', pts: SCORE.dragon } : { name: '十三水', pts: SCORE.dragon };
   }
   const cnt = {};
   ranks.forEach(r => { cnt[r] = (cnt[r] || 0) + 1; });
   const pairs = Object.values(cnt).reduce((a, c) => a + (c >> 1), 0);
-  if (pairs === 6) return { name: '六对半', pts: 3 };
+  if (pairs === 6) return { name: '六对半', pts: SCORE.special };
   // 三同花：各花色张数能否恰好拆成 3/5/5
   const sc = [0, 0, 0, 0];
   cards.forEach(v => sc[suitOf(v)]++);
   for (let a = 0; a < 4; a++) for (let b = 0; b < 4; b++) for (let c = 0; c < 4; c++) {
     const need = [0, 0, 0, 0]; need[a] += 3; need[b] += 5; need[c] += 5;
-    if (need.every((x, i) => x === sc[i])) return { name: '三同花', pts: 3 };
+    if (need.every((x, i) => x === sc[i])) return { name: '三同花', pts: SCORE.special };
   }
   // 三顺子
   const idx = cards.map((_, i) => i);
@@ -112,7 +122,7 @@ function special(cards) {
     for (const t of combos(rest, 5)) {
       if (!isStraight5(t.map(i => ranks[i]))) continue;
       const m = rest.filter(i => !t.includes(i));
-      if (isStraight5(m.map(i => ranks[i]))) return { name: '三顺子', pts: 3 };
+      if (isStraight5(m.map(i => ranks[i]))) return { name: '三顺子', pts: SCORE.special };
     }
   }
   return null;
@@ -145,7 +155,7 @@ function winProb(dun, e) {
 function expectScore(t, m, h) {
   const ph = winProb(0, h), pm = winProb(1, m), pt = winProb(2, t);
   return (2 * ph - 1) * dunBonus(0, h) + (2 * pm - 1) * dunBonus(1, m) + (2 * pt - 1) * dunBonus(2, t)
-    + 3 * (ph * pm * pt - (1 - ph) * (1 - pm) * (1 - pt));
+    + SCORE.shot * (ph * pm * pt - (1 - ph) * (1 - pm) * (1 - pt));
 }
 
 function arrangeAll(cards) {
@@ -212,7 +222,7 @@ function settle(ways, hands, names) {
   const sp = hands.map(special);
   const pair = {};       // pair[i][j] = [头,中,尾] i 对 j 的墩分（已含打枪倍数）
   const shots = [];      // 打枪记录
-  const P = (i, j) => (pair[i] = pair[i] || {}, pair[i][j] = pair[i][j] || [0, 0, 0]);
+  const P = (i, j) => (pair[i] = pair[i] || {}, pair[i][j] = pair[i][j] || [0, 0, 0, 0]);   // 头 中 尾 打枪
 
   for (let i = 0; i < N; i++) for (let j = i + 1; j < N; j++) {
     const a = P(i, j), b = P(j, i);
@@ -230,24 +240,24 @@ function settle(ways, hands, names) {
       else if (c < 0) { a[k] = -dunBonus(k, duns[j][k]); wj++; }
       b[k] = -a[k];
     }
-    if (wi === 3 || wj === 3) {          // 打枪 ×2
-      for (let k = 0; k < 3; k++) { a[k] *= 2; b[k] *= 2; }
+    if (wi === 3 || wj === 3) {          // 打枪：另收固定分
+      a[3] = wi === 3 ? SCORE.shot : -SCORE.shot; b[3] = -a[3];
       shots.push(wi === 3 ? [i, j] : [j, i]);
     }
   }
-  // 全垒打：打枪所有对手（且至少 2 个对手）→ 相关得分再 ×2
+  // 全垒打：打枪所有对手（且至少 2 个对手）→ 和每家的全部得分 ×4
   const homerun = [];
   if (N >= 3) for (let i = 0; i < N; i++) {
     if (shots.filter(s => s[0] === i).length === N - 1) {
       homerun.push(i);
-      for (let j = 0; j < N; j++) if (j !== i) for (let k = 0; k < 3; k++) { pair[i][j][k] *= 2; pair[j][i][k] *= 2; }
+      for (let j = 0; j < N; j++) if (j !== i) for (let k = 0; k < 4; k++) { pair[i][j][k] *= SCORE.homerunMul; pair[j][i][k] *= SCORE.homerunMul; }
     }
   }
   const result = [], detail = [];
   for (let i = 0; i < N; i++) {
-    const r = [[], [], []];
+    const r = [[], [], [], []];          // r[3] = 打枪奖励
     let total = 0;
-    for (let j = 0; j < N; j++) if (j !== i) for (let k = 0; k < 3; k++) { r[k].push(pair[i][j][k]); total += pair[i][j][k]; }
+    for (let j = 0; j < N; j++) if (j !== i) for (let k = 0; k < 4; k++) { r[k].push(pair[i][j][k]); total += pair[i][j][k]; }
     result.push(r);
     detail.push({
       name: names ? names[i] : '',
@@ -262,6 +272,6 @@ function settle(ways, hands, names) {
   return { result, detail };
 }
 
-const API = { evaluate, compare, arrange, arrangeAll, normalize, settle, special, dunBonus, strength, winProb, setTables, CAT_NAME, rankOf };
+const API = { SCORE, evaluate, compare, arrange, arrangeAll, normalize, settle, special, dunBonus, strength, winProb, setTables, CAT_NAME, rankOf };
 if (typeof module !== 'undefined' && module.exports) module.exports = API;
 if (typeof window !== 'undefined') window.Rules13 = API;

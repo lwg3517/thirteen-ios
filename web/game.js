@@ -75,6 +75,7 @@
     '#t13g .pos{color:#ffd25a}#t13g .neg{color:#9fd3ff}' +
     '#t13g .pl .st{position:absolute;left:50px;top:70px;font-size:14px;background:rgba(0,0,0,.5);padding:4px 10px;border-radius:12px}' +
     '#t13g .pl .big{position:absolute;left:30px;top:60px;font-size:24px;font-weight:800;color:#ffd25a;text-shadow:0 2px 4px #000}' +
+    '#t13g .gunv{position:absolute;right:62px;top:-1px;font-size:13px;font-weight:700;background:rgba(0,0,0,.45);padding:1px 6px;border-radius:8px}' +
     '#t13g .tot{position:absolute;right:4px;top:-4px;font-size:20px;font-weight:800;text-shadow:0 2px 4px #000}' +
     '#t13g .ctr{position:absolute;left:256px;top:170px;width:300px;text-align:center;font-size:20px;font-weight:800;color:#ffd25a;text-shadow:0 2px 6px #000;pointer-events:none}' +
     '#t13g .fx{position:absolute;pointer-events:none;transition:all .35s}' +
@@ -386,6 +387,14 @@
     det.forEach(function (d, i) {
       (d.shot || []).forEach(function (j) { at(1300, function () { gun(SEATS[i], SEATS[j]); }); });
     });
+    // 打枪/全垒打 额外得失分（result[i][3]）
+    if (det.some(function (d) { return (d.shot || []).length; })) at(300, function () {
+      players.forEach(function (p) {
+        var r = data.result[idx(p)], b = table.blocks[p];
+        var v = r && r[3] ? r[3].reduce(function (a, x) { return a + x; }, 0) : 0;
+        if (v) { var x = el('div', 'gunv pop ' + (v > 0 ? 'pos' : 'neg'), '打枪 ' + sgn(v), b.el); }
+      });
+    });
     det.forEach(function (d, i) {
       if (d.homerun) at(1500, function () { table.ctr.textContent = ''; homerun(SEATS[i]); });
     });
@@ -434,7 +443,10 @@
   }
   function homerun(p) {
     var t = sprite('thirteen', 'swat_title', 300); t.classList.add('fx', 'pop');
-    t.style.left = '256px'; t.style.top = '138px'; g.appendChild(t);
+    t.style.left = '256px'; t.style.top = '138px';
+    var tx = el('div', null, '全垒打 ×' + ((window.Rules13 && window.Rules13.SCORE.homerunMul) || 4), t);
+    tx.style.cssText = 'position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:30px;font-weight:900;color:#fff;text-shadow:0 2px 0 #b0306a,0 0 6px #b0306a;letter-spacing:2px';
+    g.appendChild(t);
     play('tonghuashun');
     setTimeout(function () { t.remove(); }, 1500);
   }
