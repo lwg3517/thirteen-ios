@@ -63,8 +63,8 @@ const SCORE = {
   headTrips: 10,          // 头墩三条（冲三）
   midFull: 2, midQuads: 8, midSF: 10,   // 中墩 葫芦/铁支/同花顺
   tailQuads: 4, tailSF: 5,              // 尾墩 铁支/同花顺
-  shot: 6,                // 打枪：三墩全胜，另外向对方收 6 分
-  homerunMul: 4,          // 全垒打：打枪所有对手，和每家的得分 ×4
+  shotMul: 2,             // 打枪：三墩全胜，和这家的三墩得分 ×2
+  homerunMul: 4,          // 全垒打：打枪所有对手，和每家的三墩得分 ×4（不是 2×4）
   dragon: 52,             // 十三水（一条龙 / 至尊清龙）
   special: 6,             // 其他特殊牌型
 };
@@ -155,7 +155,7 @@ function winProb(dun, e) {
 function expectScore(t, m, h) {
   const ph = winProb(0, h), pm = winProb(1, m), pt = winProb(2, t);
   return (2 * ph - 1) * dunBonus(0, h) + (2 * pm - 1) * dunBonus(1, m) + (2 * pt - 1) * dunBonus(2, t)
-    + SCORE.shot * (ph * pm * pt - (1 - ph) * (1 - pm) * (1 - pt));
+    + (SCORE.shotMul - 1) * (dunBonus(0, h) + dunBonus(1, m) + dunBonus(2, t)) * (ph * pm * pt - (1 - ph) * (1 - pm) * (1 - pt));
 }
 
 function arrangeAll(cards) {
@@ -240,22 +240,25 @@ function settle(ways, hands, names) {
       else if (c < 0) { a[k] = -dunBonus(k, duns[j][k]); wj++; }
       b[k] = -a[k];
     }
-    if (wi === 3 || wj === 3) {          // 打枪：另收固定分
-      a[3] = wi === 3 ? SCORE.shot : -SCORE.shot; b[3] = -a[3];
+    if (wi === 3 || wj === 3) {          // 打枪：三墩得分翻倍，翻出来的部分记在第 4 格
+      a[3] = (a[0] + a[1] + a[2]) * (SCORE.shotMul - 1); b[3] = -a[3];
       shots.push(wi === 3 ? [i, j] : [j, i]);
     }
   }
-  // 全垒打：打枪所有对手（且至少 2 个对手）→ 和每家的全部得分 ×4
+  // 全垒打：打枪所有对手（且至少 2 个对手）→ 和每家三墩得分 ×4（第 4 格 = 三墩和 × 3）
   const homerun = [];
   if (N >= 3) for (let i = 0; i < N; i++) {
     if (shots.filter(s => s[0] === i).length === N - 1) {
       homerun.push(i);
-      for (let j = 0; j < N; j++) if (j !== i) for (let k = 0; k < 4; k++) { pair[i][j][k] *= SCORE.homerunMul; pair[j][i][k] *= SCORE.homerunMul; }
+      for (let j = 0; j < N; j++) if (j !== i) {
+        const base = pair[i][j][0] + pair[i][j][1] + pair[i][j][2];
+        pair[i][j][3] = base * (SCORE.homerunMul - 1); pair[j][i][3] = -pair[i][j][3];
+      }
     }
   }
   const result = [], detail = [];
   for (let i = 0; i < N; i++) {
-    const r = [[], [], [], []];          // r[3] = 打枪奖励
+    const r = [[], [], [], []];          // r[3] = 打枪/全垒打翻倍多出来的分
     let total = 0;
     for (let j = 0; j < N; j++) if (j !== i) for (let k = 0; k < 4; k++) { r[k].push(pair[i][j][k]); total += pair[i][j][k]; }
     result.push(r);

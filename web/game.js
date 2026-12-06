@@ -392,7 +392,7 @@
       players.forEach(function (p) {
         var r = data.result[idx(p)], b = table.blocks[p];
         var v = r && r[3] ? r[3].reduce(function (a, x) { return a + x; }, 0) : 0;
-        if (v) { var x = el('div', 'gunv pop ' + (v > 0 ? 'pos' : 'neg'), '打枪 ' + sgn(v), b.el); }
+        if (v) { var x = el('div', 'gunv pop ' + (v > 0 ? 'pos' : 'neg'), '翻倍 ' + sgn(v), b.el); }
       });
     });
     det.forEach(function (d, i) {
