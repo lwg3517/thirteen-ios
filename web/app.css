@@ -7,7 +7,8 @@
 html,body{margin:0;height:100%;background:#04140f;overflow:hidden;font-family:-apple-system,"PingFang SC","Helvetica Neue",sans-serif;color:var(--txt);-webkit-user-select:none;user-select:none;-webkit-text-size-adjust:100%}
 button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
 #viewport{position:fixed;inset:0;overflow:hidden}
-#stage{position:absolute;inset:0;overflow:hidden}
+#stage{position:absolute;left:0;top:0;width:812px;height:375px;transform-origin:0 0;overflow:hidden;
+  background:radial-gradient(120% 140% at 50% 40%,var(--felt1) 0%,var(--felt2) 62%,#03170f 100%)}
 #stage:before{content:"";position:absolute;inset:0;opacity:.07;pointer-events:none;
   background-image:radial-gradient(#fff 1px,transparent 1px);background-size:6px 6px}
 .scr{position:absolute;inset:0;display:none}.scr.on{display:block}
