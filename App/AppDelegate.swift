@@ -1,4 +1,5 @@
 import UIKit
+import AVFoundation
 import WebKit
 import UniformTypeIdentifiers
 
@@ -8,7 +9,10 @@ import UniformTypeIdentifiers
 final class AppDelegate: UIResponder, UIApplicationDelegate {
     func application(_ application: UIApplication,
                      didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
-        true
+        // 游戏音频：与其他 App 的声音混合（不打断用户自己放的歌），静音开关打开时也遵守系统静音
+        try? AVAudioSession.sharedInstance().setCategory(.ambient, mode: .default, options: [.mixWithOthers])
+        try? AVAudioSession.sharedInstance().setActive(true)
+        return true
     }
 
     func application(_ application: UIApplication,

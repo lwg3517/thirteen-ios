@@ -45,8 +45,57 @@
   function toLocalDelta(dx, dy) { return FIT.rot ? [dy / FIT.s, -dx / FIT.s] : [dx / FIT.s, dy / FIT.s]; }
 
   /* ---------------- 声音 ---------------- */
-  var audioCache = {}, soundOn = true;
-  try { soundOn = localStorage.getItem('fd_sound') !== '0'; } catch (e) { }
+  var audioCache = {}, soundOn = true, musicOn = true;
+  try { soundOn = localStorage.getItem('fd_sound') !== '0'; musicOn = localStorage.getItem('fd_music') !== '0'; } catch (e) { }
+  /* ---- 背景音乐：Web Audio 解码后无缝循环，增益节点控制音量（iOS 上 audio.volume 是只读的，不能用）
+   *  大厅/房间 0.35，摆牌 0.2，比牌 0.08 给语音让路 ---- */
+  var BGM = { ctx: null, gain: null, src: null, buf: null, loading: false, vol: 0.35, unlocked: false, playing: false };
+  function bgmCtx() {
+    if (!BGM.ctx) {
+      var AC = window.AudioContext || window.webkitAudioContext; if (!AC) return null;
+      BGM.ctx = new AC(); BGM.gain = BGM.ctx.createGain(); BGM.gain.gain.value = 0; BGM.gain.connect(BGM.ctx.destination);
+    }
+    return BGM.ctx;
+  }
+  function bgmLoad(cb) {
+    if (BGM.buf) return cb();
+    if (BGM.loading) return; BGM.loading = true;
+    var x = new XMLHttpRequest(); x.open('GET', 'snd/bgm.mp3'); x.responseType = 'arraybuffer';
+    x.onload = function () {
+      var ctx = bgmCtx(); if (!ctx) return;
+      var done = function (b) { BGM.buf = b; BGM.loading = false; cb(); };
+      var fail = function () { BGM.loading = false; };
+      var p = ctx.decodeAudioData(x.response, done, fail); if (p && p.catch) p.catch(fail);
+    };
+    x.onerror = function () { BGM.loading = false; };
+    x.send();
+  }
+  function bgmLevel(v) {
+    if (!BGM.gain) return;
+    var g = BGM.gain.gain, now = BGM.ctx.currentTime;
+    g.cancelScheduledValues(now); g.setValueAtTime(g.value, now); g.linearRampToValueAtTime(v, now + 0.6);
+  }
+  function bgmPlay() {
+    if (!musicOn || !BGM.unlocked) return;
+    var ctx = bgmCtx(); if (!ctx) return;
+    if (ctx.state === 'suspended' && ctx.resume) ctx.resume();
+    bgmLoad(function () {
+      if (!musicOn) return;
+      if (!BGM.playing) {
+        var src = ctx.createBufferSource(); src.buffer = BGM.buf; src.loop = true; src.connect(BGM.gain); src.start(0);
+        BGM.src = src; BGM.playing = true;
+      }
+      bgmLevel(S.playing ? 0.2 : BGM.vol);
+    });
+  }
+  function bgmDuck(on) { if (BGM.playing) bgmLevel(on ? 0.08 : BGM.vol); }
+  function bgmStop() {
+    if (!BGM.playing) return;
+    bgmLevel(0); var src = BGM.src; BGM.src = null; BGM.playing = false;
+    setTimeout(function () { try { src.stop(); } catch (e) { } }, 700);
+  }
+  // 切到后台暂停，回来继续
+  document.addEventListener('visibilitychange', function () { if (!BGM.ctx) return; if (document.hidden) { if (BGM.ctx.suspend) BGM.ctx.suspend(); } else if (musicOn && BGM.unlocked) { BGM.ctx.resume && BGM.ctx.resume(); } });
   var SND_MS = {};   // 语音时长（毫秒），预加载后读到，比牌节奏按它排
   function audioOf(name) {
     var a = audioCache[name];
@@ -170,8 +219,13 @@
     };
     $('#btnJoin').onclick = function () { prompt('输入 6 位房号', '', '例如 123456', true, function (c) { if (c) joinRoom(c); }); };
     $('#btnRules').onclick = showRules;
-    $('#btnSound').onclick = function () { soundOn = !soundOn; try { localStorage.setItem('fd_sound', soundOn ? '1' : '0'); } catch (e) { } $('#btnSound').textContent = soundOn ? '🔊 声音' : '🔇 静音'; };
-    $('#btnSound').textContent = soundOn ? '🔊 声音' : '🔇 静音';
+    $('#btnSound').onclick = function () { soundOn = !soundOn; try { localStorage.setItem('fd_sound', soundOn ? '1' : '0'); } catch (e) { } $('#btnSound').textContent = soundOn ? '🔊 音效' : '🔇 音效'; };
+    $('#btnSound').textContent = soundOn ? '🔊 音效' : '🔇 音效';
+    $('#btnMusic').onclick = function () {
+      musicOn = !musicOn; try { localStorage.setItem('fd_music', musicOn ? '1' : '0'); } catch (e) { }
+      $('#btnMusic').textContent = musicOn ? '🎵 音乐' : '🎵 关'; if (musicOn) { BGM.unlocked = true; bgmPlay(); } else bgmStop();
+    };
+    $('#btnMusic').textContent = musicOn ? '🎵 音乐' : '🎵 关';
   }
   function joinRoom(code) { enter('joinRoom', { code: code }); }
   function enter(ev, data) {
@@ -300,7 +354,7 @@
   socket.on('start', function (d) {
     S.playing = true; closeModal(); $('#chatbox').classList.remove('on');
     if (d.seats) Object.keys(d.seats).forEach(function (p) { if (S.seats[p] && d.seats[p]) S.seats[p].gold = d.seats[p].gold; });
-    play('chupai'); arrange(d);
+    play('chupai'); if (BGM.playing) bgmLevel(0.2); arrange(d);
   });
   function arrange(d) {
     show('arrange');
@@ -473,14 +527,15 @@
 
   var Q = [], RUN = 0;
   socket.on('beginCompare', function (data) {
-    var run = ++RUN;
+    var run = ++RUN; bgmDuck(true);
     Q.forEach(clearTimeout); Q = [];
     var fin = false;
     function finish() {
       if (fin || run !== RUN) return; fin = true; Q.forEach(clearTimeout); Q = [];
       S.playing = false; socket.emit('clearDesk', {});
       SEATS.forEach(function (p) { if (data.seats[p] && S.seats[p]) S.seats[p].gold = data.seats[p].gold; });
-      show('room'); renderRoom();
+      show('room'); renderRoom(); bgmDuck(false);
+      if (pendingSummary) { var ps = pendingSummary; pendingSummary = null; showSummary(ps, true); }   // 场次最后一局：动画一结束立刻弹结算
     }
     // 步骤队列：每步执行后返回「这一步要占多少毫秒」，下一步等它结束再开始 → 语音和画面同步
     var steps = [];
@@ -499,6 +554,10 @@
       normal = players.filter(function (p) { return !(det[idx(p)] && det[idx(p)].special); });
       specials = players.filter(function (p) { return det[idx(p)] && det[idx(p)].special; });
       T.ctr.textContent = '开始比牌'; T.ctr.className = 'ctr pop';
+      // 跳过按钮：不想看动画直接出结果（最后一局直接弹结算清单）
+      var last = data.maxRounds && data.round >= data.maxRounds;
+      var sk = el('button', 'btn skip', last ? '看结算 ›' : '跳过 ›', $('#show'));
+      sk.onclick = function () { finish(); };
       return Math.max(play('beginC'), 900);
     });
     [0, 1, 2].forEach(function (k) {
@@ -553,7 +612,7 @@
       if (me) { T.ctr.textContent = me.total > 0 ? '本局 ' + sgn(me.total) + ' 水 🎉' : me.total < 0 ? '本局 ' + me.total + ' 水' : '本局打平'; T.ctr.className = 'ctr pop'; }
       var m = data.seats[S.seat]; if (m) { S.seats[S.seat] = Object.assign(S.seats[S.seat] || {}, { gold: m.gold }); }
       refreshMe();
-      return 3500;
+      return (data.maxRounds && data.round >= data.maxRounds) ? 1800 : 3500;
     });
     next();
     // 兜底：动画再怎么出问题，40 秒后也一定回房间（服务端 45 秒强制下一局）
@@ -585,7 +644,13 @@
   }
 
   /* ---------------- 场次结算 ---------------- */
-  socket.on('matchOver', function (s) { setTimeout(function () { showSummary(s, true); }, 4400); });
+  var pendingSummary = null;
+  // 最后一局：服务端和 beginCompare 一起发 matchOver；比牌动画还在播就先存着，播完立刻弹
+  socket.on('matchOver', function (s) {
+    if (S.playing) { pendingSummary = s; return; }
+    if ($('#mask').classList.contains('on') && $('#mask .sum')) return;   // 已经弹过了
+    showSummary(s, true);
+  });
   function showSummary(s, final) {
     var st = S.room || {}, isOwner = st.owner && S.me && st.owner === S.me.userId, myName = S.me && S.me.username;
     var h = '<table class="sum"><tr><th style="text-align:left">玩家</th><th>总分</th><th>赢局</th><th>打枪</th><th>全垒打</th>';
@@ -611,9 +676,20 @@
   window.addEventListener('orientationchange', function () { setTimeout(fit, 200); });
   document.addEventListener('DOMContentLoaded', function () { fit(); initLobby(); initChat(); renderMe(); });
   if (document.readyState !== 'loading') { fit(); initLobby(); initChat(); }
-  // 首次触摸解锁音频（iOS）
   preloadSounds();
-  // 首次触摸解锁音频（iOS 要求用户手势后才能出声）
-  document.addEventListener('pointerdown', function u() { var a = audioOf('s004'); a.muted = true; var p = a.play(); if (p && p.then) p.then(function () { a.pause(); a.muted = false; }).catch(function () { a.muted = false; }); document.removeEventListener('pointerdown', u); }, { once: true });
-  window.FD = { S: S, socket: socket, fit: fit, showSummary: showSummary, table: table, SND_MS: SND_MS };
+  // 解锁音频：iOS 只认 touchend / click 这类真实手势，每次点都试，直到 AudioContext 真的跑起来
+  function unlockAudio() {
+    BGM.unlocked = true;
+    var ctx = bgmCtx();
+    if (ctx) {
+      if (ctx.state !== 'running' && ctx.resume) { var r = ctx.resume(); if (r && r.catch) r.catch(function () { }); }
+      try { var b = ctx.createBuffer(1, 1, 22050), s0 = ctx.createBufferSource(); s0.buffer = b; s0.connect(ctx.destination); s0.start(0); } catch (e) { }
+    }
+    var a = audioOf('s004'); a.muted = true; var p = a.play();
+    if (p && p.then) p.then(function () { a.pause(); a.muted = false; }).catch(function () { a.muted = false; });
+    bgmPlay();
+    if (ctx && ctx.state === 'running') ['touchend', 'click'].forEach(function (ev) { document.removeEventListener(ev, unlockAudio, true); });
+  }
+  ['touchend', 'click'].forEach(function (ev) { document.addEventListener(ev, unlockAudio, true); });
+  window.FD = { S: S, socket: socket, fit: fit, showSummary: showSummary, table: table, SND_MS: SND_MS, BGM: BGM };
 })();
