@@ -5,7 +5,7 @@
   'use strict';
   var W = 812, H = 375, SEATS = ['p1', 'p2', 'p3', 'p4'];
   var CAT = ['乌龙', '对子', '两对', '三条', '顺子', '同花', '葫芦', '铁支', '同花顺'];
-  var SND = ['wulong', 'duizi', 'liangdui', 'santiao', 'shunzi', 'tonghua', 'hulu', 'zhadan', 'tonghuashun'];
+  var SND = ['wulong', 'duizi', 'liangdui', 'santiao', 'shunzi', 'tonghua', 'hulu', 'tiezhi', 'tonghuashun'];
   var SP_SND = { '十三水': 'shisanshui', '至尊清龙': 'zhizun', '六对半': 'liudui', '三同花': 'santonghua', '三顺子': 'sanshunzi' };
   var R = window.Rules13;
   var $ = function (s, r) { return (r || document).querySelector(s); };
@@ -47,13 +47,30 @@
   /* ---------------- 声音 ---------------- */
   var audioCache = {}, soundOn = true;
   try { soundOn = localStorage.getItem('fd_sound') !== '0'; } catch (e) { }
+  var SND_MS = {};   // 语音时长（毫秒），预加载后读到，比牌节奏按它排
+  function audioOf(name) {
+    var a = audioCache[name];
+    if (!a) {
+      a = audioCache[name] = new Audio('snd/' + name + '.mp3'); a.preload = 'auto';
+      a.addEventListener('loadedmetadata', function () { if (isFinite(a.duration)) SND_MS[name] = Math.round(a.duration * 1000); });
+      try { a.load(); } catch (e) { }
+    }
+    return a;
+  }
+  function preloadSounds() {
+    ['wulong', 'duizi', 'liangdui', 'santiao', 'shunzi', 'tonghua', 'hulu', 'tiezhi', 'tonghuashun', 'chongsan', 'daqiang', 'quanleida',
+      'shisanshui', 'zhizun', 'liudui', 'santonghua', 'sanshunzi', 'beginC', 'chupai', 's001', 's004'].forEach(audioOf);
+  }
+  // 返回这条语音占用的毫秒数（没开声音 / 没加载时按 650ms 估）
   function play(name) {
-    if (!soundOn || !name) return;
+    if (!name) return 0;
+    var ms = SND_MS[name] || 650;
+    if (!soundOn) return ms;
     try {
-      var a = audioCache[name];
-      if (!a) { a = audioCache[name] = new Audio('snd/' + name + '.mp3'); a.preload = 'auto'; }
+      var a = audioOf(name);
       var b = a.paused ? a : a.cloneNode(); b.currentTime = 0; var p = b.play(); if (p && p.catch) p.catch(function () { });
     } catch (e) { }
+    return ms;
   }
 
   /* ---------------- 扑克牌 / 头像 / 牌型标签 ---------------- */
@@ -236,7 +253,9 @@
       if (!s) { el('div', 'av bot', null, d); el('div', null, '<div class="nm">等待加入…</div>', d); return; }
       avEl(s.useravatar, s.isBot, d);
       el('div', null, '<div class="nm">' + esc(s.username) + '</div><div class="sc">' + ((S.room && S.room.maxRounds) ? '本场 ' : '积分 ') + '<b class="' + pn(+s.gold) + '">' + esc(s.gold) + '</b></div>', d);
-      if (S.room && S.room.owner && s.userId === S.room.owner) el('span', 'st', '房主', d);
+      var rs = S.room || {};
+      if (rs.owner && s.userId === rs.owner) el('span', 'st', '房主', d);
+      else if (rs.isPrivate && !s.isBot) el('span', 'st' + ((rs.ready || []).indexOf(p) >= 0 ? '' : ' no'), (rs.ready || []).indexOf(p) >= 0 ? '已准备' : '未准备', d);
     });
     var c = $('#room .center'); c.innerHTML = '';
     var st = S.room || {}, n = SEATS.filter(function (p) { return S.seats[p]; }).length, humans = SEATS.filter(function (p) { return S.seats[p] && !S.seats[p].isBot; }).length;
@@ -245,10 +264,18 @@
     if (st.status === 4 || st.status === 5) { el('div', 'msg', '对局进行中…', c); return; }
     if (st.isPrivate) {
       el('div', 'msg', st.matchOver ? '本场已结束' : ('玩家 ' + humans + ' / 4' + (n < 4 ? ' · 邀请好友或空位补电脑' : '')), c);
-      var row = el('div', null, null, c); row.style.cssText = 'display:flex;gap:10px;justify-content:center';
+      var row = el('div', null, null, c); row.style.cssText = 'display:flex;gap:10px;justify-content:center;align-items:center';
       var inv = el('button', 'btn', '📨 邀请好友', row); inv.onclick = function () { share(st.code || S.desk); };
-      if (isOwner) { var go = el('button', 'btn gold', st.matchOver ? '重新开局' : '开始游戏', row); go.onclick = startGame; }
-      else el('span', 'chip', '等房主开局', row);
+      if (isOwner) {
+        var go = el('button', 'btn gold', st.matchOver ? '重新开局' : '开始游戏', row);
+        go.disabled = !st.allReady; go.onclick = startGame;
+        if (!st.allReady) el('div', 'msg', '等其他玩家点「准备」', c).style.marginTop = '8px';
+      } else {
+        var meReady = (st.ready || []).indexOf(S.seat) >= 0;
+        var rb = el('button', 'btn ' + (meReady ? '' : 'green'), meReady ? '取消准备' : '准 备', row);
+        rb.onclick = function () { socket.emit('setReady', { ready: !meReady }, function (r) { if (r && !r.ok) toast(r.msg); }); };
+        el('span', 'chip', meReady ? '已准备，等房主开局' : '点准备后房主才能开局', row);
+      }
     } else el('div', 'msg', '正在匹配玩家，凑不齐自动补电脑…', c);
   }
   function startGame() { closeModal(); socket.emit('startGame', {}, function (r) { if (r && !r.ok) toast(r.msg); }); }
@@ -444,49 +471,79 @@
     T.ctr.textContent = '等待其他玩家摆牌';
   }
 
-  var Q = [];
+  var Q = [], RUN = 0;
   socket.on('beginCompare', function (data) {
-    play('beginC');
+    var run = ++RUN;
     Q.forEach(clearTimeout); Q = [];
-    var T = table(data.seats), det = data.detail || [], idx = function (p) { return SEATS.indexOf(p); };
-    var players = ring().filter(function (p) { return T.b[p] && data.seats[p]; });
-    var normal = players.filter(function (p) { return !(det[idx(p)] && det[idx(p)].special); });
-    var specials = players.filter(function (p) { return det[idx(p)] && det[idx(p)].special; });
-    var t = 0; function at(ms, fn) { Q.push(setTimeout(fn, t += ms)); }
-    ['头墩', '中墩', '尾墩'].forEach(function (nm, k) {
-      var ev = {}; normal.forEach(function (p) { ev[p] = R.evaluate(data.seats[p].ways[0][2 - k].slice(1).map(Number)); });
-      var ord = normal.slice().sort(function (a, b) { return R.compare(ev[a], ev[b]); });
-      at(k ? 1100 : 400, function () { T.ctr.textContent = nm + ' · 小的先亮'; T.ctr.className = 'ctr pop'; });
-      ord.forEach(function (p, n) {
-        at(n ? 700 : 450, function () {
-          var blk = T.b[p], dun = data.seats[p].ways[0][2 - k];
-          reveal(blk, k, dun, true);
-          // 冲三 / 普通牌型播报
-          play(k === 0 && +dun[0] === 3 ? 'chongsan' : SND[+dun[0]]);
-          blk.rows[k].rk.textContent = n + 1; blk.rows[k].r.classList.add('hot');
-          setTimeout(function () { blk.rows[k].r.classList.remove('hot'); }, 650);
-          var r = data.result[idx(p)]; if (r && r[k]) { var v = sum(r[k]); blk.rows[k].sc.textContent = sgn(v); blk.rows[k].sc.className = 'sc ' + pn(v); }
-        });
+    var fin = false;
+    function finish() {
+      if (fin || run !== RUN) return; fin = true; Q.forEach(clearTimeout); Q = [];
+      S.playing = false; socket.emit('clearDesk', {});
+      SEATS.forEach(function (p) { if (data.seats[p] && S.seats[p]) S.seats[p].gold = data.seats[p].gold; });
+      show('room'); renderRoom();
+    }
+    // 步骤队列：每步执行后返回「这一步要占多少毫秒」，下一步等它结束再开始 → 语音和画面同步
+    var steps = [];
+    function step(fn) { steps.push(fn); }
+    function next() {
+      if (fin || run !== RUN) return;
+      var fn = steps.shift(); if (!fn) return finish();
+      var ms = 300;
+      try { ms = fn() || 0; } catch (e) { if (window.console) console.error('比牌步骤出错', e); ms = 0; }
+      Q.push(setTimeout(next, ms));
+    }
+    var T, det = data.detail || [], idx = function (p) { return SEATS.indexOf(p); }, players, normal, specials;
+    step(function () {
+      T = table(data.seats);
+      players = ring().filter(function (p) { return T.b[p] && data.seats[p] && data.seats[p].ways && data.seats[p].ways[0]; });
+      normal = players.filter(function (p) { return !(det[idx(p)] && det[idx(p)].special); });
+      specials = players.filter(function (p) { return det[idx(p)] && det[idx(p)].special; });
+      T.ctr.textContent = '开始比牌'; T.ctr.className = 'ctr pop';
+      return Math.max(play('beginC'), 900);
+    });
+    [0, 1, 2].forEach(function (k) {
+      var nm = ['头墩', '中墩', '尾墩'][k], ord = null;
+      step(function () {
+        var ev = {}; normal.forEach(function (p) { ev[p] = R.evaluate(data.seats[p].ways[0][2 - k].slice(1).map(Number)); });
+        ord = normal.slice().sort(function (a, b) { return R.compare(ev[a], ev[b]); });
+        T.ctr.textContent = nm + ' · 小的先亮'; T.ctr.className = 'ctr pop';
+        // 把本墩每家亮牌插到队首，按顺序一家一家来
+        steps.unshift.apply(steps, ord.map(function (p, n) {
+          return function () {
+            var blk = T.b[p], dun = data.seats[p].ways[0][2 - k];
+            reveal(blk, k, dun, true);
+            blk.rows[k].rk.textContent = n + 1; blk.rows[k].r.classList.add('hot');
+            setTimeout(function () { blk.rows[k].r.classList.remove('hot'); }, 700);
+            var r = data.result[idx(p)]; if (r && r[k]) { var v = sum(r[k]); blk.rows[k].sc.textContent = sgn(v); blk.rows[k].sc.className = 'sc ' + pn(v); }
+            var ms = play(k === 0 && +dun[0] === 3 ? 'chongsan' : SND[+dun[0]]);
+            return Math.max(ms + 250, 800);          // 语音播完再停一下，才亮下一家
+          };
+        }));
+        return 600;
       });
     });
-    specials.forEach(function (p) {
-      at(1000, function () {
+    step(function () {
+      specials.forEach(function (p) {
         var blk = T.b[p], name = det[idx(p)].special;
         fill(blk, data.seats[p].ways[0], false);
         var b = el('div', 'big', null, blk.el); el('span', 'tag sp pop', '★ ' + esc(name), b);
-        play(SP_SND[name] || 'shisanshui');
         var r = data.result[idx(p)]; if (r) { var v = sum(r[0]); blk.rows[0].sc.textContent = sgn(v); blk.rows[0].sc.className = 'sc ' + pn(v); }
+        steps.unshift(function () { return Math.max(play(SP_SND[name] || 'shisanshui') + 300, 1000); });
       });
+      return 0;
     });
-    det.forEach(function (d, i) { (d.shot || []).forEach(function (j) { at(1500, function () { gun(T, SEATS[i], SEATS[j]); }); }); });
-    if (det.some(function (d) { return (d.shot || []).length; })) at(200, function () {
+    det.forEach(function (d, i) {
+      (d.shot || []).forEach(function (j) { step(function () { gun(T, SEATS[i], SEATS[j]); return 1500; }); });
+    });
+    step(function () {
       players.forEach(function (p) {
         var r = data.result[idx(p)], v = r && r[3] ? sum(r[3]) : 0;
         if (v) el('div', 'x2 pop ' + pn(v), '翻倍 ' + sgn(v), T.b[p].el);
       });
+      return 0;
     });
-    det.forEach(function (d, i) { if (d.homerun) at(1300, function () { homerun(T); }); });
-    at(1300, function () {
+    det.forEach(function (d) { if (d.homerun) step(function () { homerun(T); return 1700; }); });
+    step(function () {
       players.forEach(function (p) {
         var d = det[idx(p)], blk = T.b[p]; if (!d) return;
         el('div', 'tot pop ' + pn(d.total), sgn(d.total), blk.el);
@@ -496,12 +553,11 @@
       if (me) { T.ctr.textContent = me.total > 0 ? '本局 ' + sgn(me.total) + ' 水 🎉' : me.total < 0 ? '本局 ' + me.total + ' 水' : '本局打平'; T.ctr.className = 'ctr pop'; }
       var m = data.seats[S.seat]; if (m) { S.seats[S.seat] = Object.assign(S.seats[S.seat] || {}, { gold: m.gold }); }
       refreshMe();
+      return 3500;
     });
-    var fin = false;
-    function finish() { if (fin) return; fin = true; S.playing = false; socket.emit('clearDesk', {});
-      SEATS.forEach(function (p) { if (data.seats[p] && S.seats[p]) S.seats[p].gold = data.seats[p].gold; });
-      show('room'); renderRoom(); }
-    at(4200, finish); setTimeout(finish, 9000);
+    next();
+    // 兜底：动画再怎么出问题，40 秒后也一定回房间（服务端 45 秒强制下一局）
+    setTimeout(finish, 40000);
   });
   function center(T, p) { var b = T.b[p]; if (!b) return [406, 188]; return [b.el.offsetLeft + 125, b.el.offsetTop + 80]; }
   function gun(T, from, to) {
@@ -556,6 +612,8 @@
   document.addEventListener('DOMContentLoaded', function () { fit(); initLobby(); initChat(); renderMe(); });
   if (document.readyState !== 'loading') { fit(); initLobby(); initChat(); }
   // 首次触摸解锁音频（iOS）
-  document.addEventListener('pointerdown', function u() { Object.keys(audioCache).length || play('s004'); document.removeEventListener('pointerdown', u); }, { once: true });
-  window.FD = { S: S, socket: socket, fit: fit, showSummary: showSummary, table: table };
+  preloadSounds();
+  // 首次触摸解锁音频（iOS 要求用户手势后才能出声）
+  document.addEventListener('pointerdown', function u() { var a = audioOf('s004'); a.muted = true; var p = a.play(); if (p && p.then) p.then(function () { a.pause(); a.muted = false; }).catch(function () { a.muted = false; }); document.removeEventListener('pointerdown', u); }, { once: true });
+  window.FD = { S: S, socket: socket, fit: fit, showSummary: showSummary, table: table, SND_MS: SND_MS };
 })();
