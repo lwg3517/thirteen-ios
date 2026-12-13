@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#3b1812">
+<title>闪点娱乐 · 斗地主</title>
+<link rel="icon" href="../logo.png">
+<link rel="apple-touch-icon" href="../logo.png">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div id="viewport">
+  <div id="stage">
+    <!-- 启动遮罩 -->
+    <div id="boot">
+      <div class="seal">斗</div>
+      <div class="boot-title">闪点斗地主</div>
+      <div class="boot-sub">正在连接牌桌服务…</div>
+    </div>
+
+    <!-- 1. 大厅 / 房间列表 -->
+    <section id="lobby" class="scr on">
+      <div class="top-bar">
+        <a class="btn btn-paper sm" href="../index.html" id="btnBackHub">‹ 闪点大厅</a>
+        <div class="me-pill" id="mePill" title="点击修改昵称"></div>
+        <span class="sp"></span>
+        <button class="btn btn-paper sm" id="btnRules">📖 规则</button>
+        <button class="btn btn-paper sm" id="btnSound">🔊 音效</button>
+      </div>
+
+      <div class="lobby-body">
+        <div class="hero-col">
+          <div class="brand-card">
+            <div class="seal">斗</div>
+            <div class="brand-txt">
+              <h1>闪点斗地主</h1>
+              <p>三人斗智 · 抢庄翻倍 · 好友开房</p>
+            </div>
+          </div>
+
+          <button class="action-card primary" id="btnQuick">
+            <span class="ac-ic">⚡</span>
+            <div class="ac-txt">
+              <strong>快速开始</strong>
+              <small>智能匹配牌友，凑不齐自动电脑补位</small>
+            </div>
+            <span class="ac-go">›</span>
+          </button>
+
+          <div class="action-row">
+            <button class="action-card brass" id="btnCreate">
+              <span class="ac-ic">🏮</span>
+              <div class="ac-txt">
+                <strong>创建房间</strong>
+                <small>自选局数底分</small>
+              </div>
+            </button>
+            <button class="action-card ink" id="btnJoin">
+              <span class="ac-ic">🔑</span>
+              <div class="ac-txt">
+                <strong>房号加入</strong>
+                <small>6 位房间号</small>
+              </div>
+            </button>
+          </div>
+        </div>
+
+        <div class="rooms-col paper-card">
+          <div class="rooms-head">
+            <div class="rh-title">🀄 公开牌桌列表 <span class="badge" id="roomCount">0</span></div>
+            <button class="btn btn-paper xs" id="btnRefreshRooms">↻ 刷新</button>
+          </div>
+          <div class="rooms-list" id="roomsList">
+            <div class="rooms-empty">暂无等待中的牌桌，点左侧「快速开始」或「创建房间」立即开局</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2. 等待房间 -->
+    <section id="room" class="scr">
+      <div class="top-bar" id="roomBar"></div>
+      <div class="wait-arena">
+        <div class="wait-watermark">闪点斗地主</div>
+        <div class="wait-seats" id="waitSeats"></div>
+        <div class="wait-center" id="waitCenter"></div>
+      </div>
+    </section>
+
+    <!-- 3. 牌桌对局 -->
+    <section id="table" class="scr">
+      <!-- 顶部 HUD + 底牌区 -->
+      <div class="hud">
+        <div class="hud-left">
+          <button class="btn btn-paper xs" id="btnTblLeave">‹ 退出</button>
+          <button class="btn btn-paper xs" id="btnAuto">🤖 托管</button>
+          <span class="pill" id="hudRoomInfo">房号 --</span>
+        </div>
+        <div class="hud-center">
+          <div class="bottom-tray" id="bottomTray">
+            <span class="bt-lab">底牌</span>
+            <div class="bt-cards" id="bottomCards"></div>
+          </div>
+          <div class="mult-pill" id="multPill">
+            <span>底<b id="hudBase">10</b></span>
+            <span class="sep">×</span>
+            <b class="mul" id="hudMul">1</b>
+          </div>
+        </div>
+        <div class="hud-right">
+          <button class="btn btn-ink xs" id="btnCounter">📊 记牌</button>
+          <button class="btn btn-paper xs" id="btnTblChat">💬</button>
+          <button class="btn btn-paper xs" id="btnTblSound">🔊</button>
+          <button class="btn btn-paper xs" id="btnTblRules">📖</button>
+        </div>
+      </div>
+
+      <!-- 记牌器（剩余牌堆） -->
+      <div id="counterBar" class="counter-bar on"></div>
+
+      <!-- 左右两家信息 -->
+      <div class="opp opp-left" id="oppLeft"></div>
+      <div class="opp opp-right" id="oppRight"></div>
+
+      <!-- 三家出牌区 -->
+      <div class="play-zone play-left" id="playLeft"></div>
+      <div class="play-zone play-right" id="playRight"></div>
+      <div class="play-zone play-me" id="playMe"></div>
+
+      <!-- 中部操作栏（叫地主 / 出牌 / 不要 / 提示） -->
+      <div class="action-bar" id="actionBar"></div>
+
+      <!-- 底部自己信息 + 手牌区 -->
+      <div class="me-badge" id="meBadge"></div>
+      <div class="hand-wrap" id="handWrap">
+        <div class="hand-cards" id="handCards"></div>
+      </div>
+
+      <!-- 托管遮罩条 -->
+      <div class="auto-ribbon" id="autoRibbon">
+        <span>🤖 已开启智能托管代打</span>
+        <button class="btn btn-brass xs" id="btnCancelAuto">取消托管</button>
+      </div>
+
+      <!-- 特效层 -->
+      <div id="fxLayer"></div>
+    </section>
+
+    <!-- 快捷聊天 -->
+    <div id="chatbox" class="paper-card"></div>
+
+    <!-- 通用弹窗 & 提示 -->
+    <div id="mask"></div>
+    <div id="toast"></div>
+  </div>
+</div>
+
+<script>window.DOUDIZHU_SERVER = window.DOUDIZHU_SERVER || window.THIRTEEN_SERVER || "";</script>
+<script src="../socket.io.min.js"></script>
+<script>
+  // 部署在子路径下时自动推导 socket 路径（跟十三水同一套逻辑）
+  var BASE = location.pathname.replace(/\/[^/]*$/, "");
+  window.DOUDIZHU_PATH = BASE + "/doudizhu/socket.io";
+</script>
+<script src="rules.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

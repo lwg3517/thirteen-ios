@@ -334,7 +334,7 @@
   }
   function startGame() { closeModal(); socket.emit('startGame', {}, function (r) { if (r && !r.ok) toast(r.msg); }); }
   function share(code) {
-    var link = 'https://lqa888.cc.cd/thirteen/#room=' + code;
+    var link = 'https://lwg3517.ccwu.cc/thirteen/#room=' + code;
     var text = '来「闪点娱乐」打十三水！房号 ' + code + '\n装了 App 点这里直接进房：thirteen://room/' + code + '\n没装 App 用浏览器打开 ' + link;
     try { if (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.share) { window.webkit.messageHandlers.share.postMessage(text); return; } } catch (e) { }
     if (navigator.share) { navigator.share({ text: text }).catch(function () { }); return; }
