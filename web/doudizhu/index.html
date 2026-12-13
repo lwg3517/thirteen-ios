@@ -162,7 +162,7 @@
 <script>
   // 部署在子路径下时自动推导 socket 路径（跟十三水同一套逻辑）
   var BASE = location.pathname.replace(/\/[^/]*$/, "");
-  window.DOUDIZHU_PATH = BASE + "/doudizhu/socket.io";
+  window.DOUDIZHU_PATH = window.DOUDIZHU_PATH || BASE + "/doudizhu/socket.io";
 </script>
 <script src="rules.js"></script>
 <script src="app.js"></script>
